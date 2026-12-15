@@ -1,0 +1,2819 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SKYHOOK PIXEL - 16bit ドット絵スイングアクション</title>
+    <style>
+        :root {
+            --sky-top: #2b7de9;
+            --sky-mid: #63b3ed;
+            --ui-bg: #262b44;
+            --ui-panel: #181425;
+            --ui-light: #3a4466;
+            --border-light: #ffffff;
+            --border-dark: #100e17;
+            --gold: #fee761;
+            --orange: #feae34;
+            --red: #e43b44;
+            --green: #63c74d;
+            --blue: #0099db;
+            --text-main: #ffffff;
+            --text-sub: #c0cbdc;
+            --font-pixel: 'Courier New', Consolas, Monaco, 'MS Gothic', monospace;
+            --font-jp: 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'MS Gothic', sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            border-radius: 0 !important;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #181425;
+            color: var(--text-main);
+            font-family: var(--font-jp);
+            touch-action: none;
+        }
+
+        #gameCanvas {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            display: block;
+            z-index: 1;
+            cursor: crosshair;
+        }
+
+        /* 16bit レトロウィンドウ枠（二重ピクセルボーダー＆ハードシャドウ） */
+        .pixel-box {
+            background: var(--ui-panel);
+            border: 4px solid var(--border-light);
+            outline: 4px solid var(--border-dark);
+            box-shadow: 6px 6px 0px rgba(0, 0, 0, 0.65);
+            position: relative;
+        }
+
+        .pixel-hud {
+            background: rgba(24, 20, 37, 0.92);
+            border: 3px solid var(--border-light);
+            outline: 3px solid var(--border-dark);
+            box-shadow: 4px 4px 0px rgba(0, 0, 0, 0.55);
+        }
+
+        /* 外周ホールド・フィーバー・危険インジケーター */
+        #screenBorderFx {
+            position: fixed;
+            inset: 4px;
+            pointer-events: none;
+            z-index: 3;
+            border: 3px solid transparent;
+        }
+        #screenBorderFx.holding {
+            border: 4px solid var(--gold);
+        }
+        #screenBorderFx.fever {
+            border: 4px solid var(--orange);
+        }
+        #screenBorderFx.danger {
+            border: 5px solid var(--red);
+        }
+
+        .px-mono { font-family: var(--font-pixel); }
+        .hidden { display: none !important; }
+
+        /* 上部HUD */
+        #topHud {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 12px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 8px;
+            z-index: 15;
+            pointer-events: none;
+        }
+
+        .hud-card {
+            padding: 8px 12px;
+            min-width: 156px;
+        }
+
+        .hud-row-top {
+            font-family: var(--font-pixel);
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--gold);
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .hud-score-num {
+            font-family: var(--font-pixel);
+            font-size: clamp(22px, 4vw, 32px);
+            font-weight: 900;
+            color: #ffffff;
+            line-height: 1.1;
+            margin-top: 2px;
+            text-shadow: 2px 2px 0px #000000;
+        }
+
+        .hud-sub-stats {
+            margin-top: 4px;
+            padding-top: 4px;
+            border-top: 2px solid var(--ui-light);
+            font-family: var(--font-pixel);
+            font-size: 11px;
+            color: var(--text-sub);
+            display: flex;
+            gap: 10px;
+        }
+        .hud-sub-stats strong { color: #ffffff; }
+
+        .pixel-bar-bg {
+            width: 100%;
+            height: 10px;
+            background: #100e17;
+            border: 2px solid #ffffff;
+            margin-top: 4px;
+            padding: 1px;
+        }
+        .pixel-bar-fill {
+            height: 100%;
+            width: 0%;
+            background: var(--gold);
+        }
+        .pixel-bar-fill.fever {
+            background: repeating-linear-gradient(
+                90deg,
+                #e43b44 0px,
+                #e43b44 8px,
+                #fee761 8px,
+                #fee761 16px
+            );
+        }
+
+        /* レトロピクセルボタン */
+        .px-btn {
+            pointer-events: auto;
+            font-family: var(--font-pixel);
+            font-weight: 900;
+            font-size: 13px;
+            letter-spacing: 0.05em;
+            background: var(--ui-bg);
+            color: #ffffff;
+            border: 3px solid #ffffff;
+            outline: 3px solid #100e17;
+            box-shadow: 4px 4px 0px #100e17;
+            padding: 11px 14px;
+            cursor: pointer;
+            text-shadow: 2px 2px 0px #100e17;
+        }
+        .px-btn:hover {
+            background: var(--ui-light);
+            color: var(--gold);
+        }
+        .px-btn:active {
+            transform: translate(2px, 2px);
+            box-shadow: 2px 2px 0px #100e17;
+        }
+
+        .px-btn-start {
+            background: var(--green);
+            color: #ffffff;
+            font-size: 16px;
+            padding: 14px 20px;
+        }
+        .px-btn-start:hover {
+            background: #76db5e;
+            color: #ffffff;
+        }
+
+        .px-btn-gold {
+            background: #b86f14;
+            color: var(--gold);
+        }
+        .px-btn-gold:hover {
+            background: #d98a1c;
+            color: #ffffff;
+        }
+
+        .px-btn-red {
+            background: var(--red);
+            color: #ffffff;
+        }
+        .px-btn-red:hover {
+            background: #f2555e;
+            color: #ffffff;
+        }
+
+        /* モーダル画面レイヤー */
+        .screen-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 30;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            background: rgba(16, 14, 23, 0.56);
+        }
+
+        .dialog-card {
+            width: 100%;
+            max-width: 520px;
+            padding: 22px;
+        }
+
+        .dialog-header-strip {
+            font-family: var(--font-pixel);
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--gold);
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 3px solid var(--ui-light);
+            padding-bottom: 8px;
+            margin-bottom: 14px;
+        }
+
+        .pixel-title {
+            font-family: var(--font-pixel);
+            font-size: clamp(30px, 6.8vw, 48px);
+            font-weight: 900;
+            margin: 0;
+            line-height: 1.05;
+            color: var(--gold);
+            text-shadow: 4px 4px 0px #100e17, -2px -2px 0px #e43b44;
+        }
+
+        .pixel-subtitle {
+            font-family: var(--font-pixel);
+            font-size: 13px;
+            font-weight: 700;
+            color: #ffffff;
+            margin-top: 6px;
+            text-shadow: 2px 2px 0px #100e17;
+        }
+
+        .equip-summary {
+            margin: 14px 0;
+            padding: 10px 12px;
+            background: var(--ui-bg);
+            border: 3px solid var(--ui-light);
+            font-family: var(--font-pixel);
+            font-size: 12px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        .equip-summary span {
+            color: var(--text-sub);
+            font-size: 10px;
+            display: block;
+            margin-bottom: 2px;
+        }
+
+        .btn-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .btn-pair {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .help-box {
+            margin-top: 14px;
+            padding-top: 10px;
+            border-top: 3px solid var(--ui-light);
+            font-size: 12px;
+            color: var(--text-sub);
+            line-height: 1.55;
+        }
+        .help-box strong {
+            color: var(--gold);
+            font-family: var(--font-pixel);
+        }
+
+        /* SKIN LAB 画面 */
+        .lab-card {
+            width: 100%;
+            max-width: 780px;
+            max-height: 92vh;
+            overflow-y: auto;
+            padding: 18px;
+        }
+
+        .lab-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 14px;
+            margin-top: 10px;
+        }
+        @media (min-width: 680px) {
+            .lab-grid {
+                grid-template-columns: 235px 1fr;
+            }
+        }
+
+        .preview-box {
+            background: #2b7de9;
+            border: 3px solid #ffffff;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        #skinPreviewCanvas {
+            width: 100%;
+            height: 185px;
+            display: block;
+            background: #2b7de9;
+            border: 3px solid #100e17;
+        }
+
+        .section-label {
+            font-family: var(--font-pixel);
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--gold);
+            margin: 0 0 8px 0;
+            padding-bottom: 4px;
+            border-bottom: 2px solid var(--ui-light);
+        }
+
+        .skin-options {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+        @media (min-width: 520px) {
+            .skin-options {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+
+        .skin-btn {
+            background: var(--ui-bg);
+            border: 3px solid var(--ui-light);
+            padding: 8px;
+            text-align: left;
+            cursor: pointer;
+            color: #ffffff;
+            position: relative;
+        }
+        .skin-btn:hover {
+            border-color: #ffffff;
+        }
+        .skin-btn.active {
+            border-color: var(--gold);
+            background: #3b3322;
+        }
+        .skin-btn.active::after {
+            content: "装備中";
+            position: absolute;
+            top: 4px;
+            right: 5px;
+            font-size: 9px;
+            font-weight: 700;
+            color: var(--gold);
+        }
+
+        .swatch-row {
+            display: flex;
+            gap: 5px;
+            margin-bottom: 4px;
+        }
+        .swatch {
+            width: 12px;
+            height: 12px;
+            border: 2px solid #100e17;
+        }
+        .skin-name {
+            font-size: 11px;
+            font-weight: 700;
+            display: block;
+        }
+        .skin-desc {
+            font-size: 10px;
+            color: var(--text-sub);
+            display: block;
+            margin-top: 2px;
+        }
+
+        /* 戦績グリッド */
+        .stat-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin: 14px 0;
+        }
+        .stat-cell {
+            background: var(--ui-bg);
+            border: 3px solid var(--ui-light);
+            padding: 10px;
+        }
+        .stat-k {
+            font-family: var(--font-pixel);
+            font-size: 10px;
+            color: var(--text-sub);
+        }
+        .stat-v {
+            font-family: var(--font-pixel);
+            font-size: 20px;
+            font-weight: 900;
+            color: var(--gold);
+            margin-top: 4px;
+            text-shadow: 2px 2px 0px #100e17;
+        }
+
+        /* 下部ステータスガイド */
+        #bottomGuide {
+            position: fixed;
+            bottom: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 15;
+            pointer-events: none;
+            padding: 6px 14px;
+            font-family: var(--font-pixel);
+            font-size: 11px;
+            font-weight: 700;
+            color: #ffffff;
+            white-space: nowrap;
+        }
+
+        @media (max-width: 540px) {
+            .hud-card { min-width: 130px; padding: 6px 8px; }
+            #feverBox { min-width: 102px !important; padding: 6px 8px !important; }
+            .px-btn { padding: 9px 10px; font-size: 11px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- メインドット絵キャンバス -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 外周状態フレーム -->
+    <div id="screenBorderFx"></div>
+
+    <!-- 常時表示レトロHUD -->
+    <header id="topHud">
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+            <div class="pixel-hud hud-card">
+                <div class="hud-row-top">
+                    <span>SCORE</span>
+                    <span>HI <strong id="hudHighScore" style="color: #ffffff;">0</strong></span>
+                </div>
+                <div id="hudScore" class="hud-score-num">0</div>
+                <div class="hud-sub-stats">
+                    <span>距離 <strong id="hudDist">0</strong>m</span>
+                    <span>高度 <strong id="hudAlt" style="color: var(--gold);">0</strong>m</span>
+                </div>
+            </div>
+
+            <!-- 高度エリア表示 -->
+            <div id="altZoneBadge" class="pixel-hud hidden" style="padding: 5px 10px; border-color: var(--gold);">
+                <span id="altZoneLabel" class="px-mono" style="font-size: 11px; font-weight: 700; color: var(--gold);">
+                    成層圏エリア // SCORE x1.5
+                </span>
+            </div>
+
+            <!-- コンボ表示 -->
+            <div id="comboHud" class="pixel-hud hidden" style="padding: 6px 10px; border-color: var(--orange);">
+                <div class="hud-row-top" style="color: var(--orange);">
+                    <span id="comboLabel">2 COMBO x1.25</span>
+                    <span>CHAIN</span>
+                </div>
+                <div class="pixel-bar-bg">
+                    <div id="comboBar" class="pixel-bar-fill" style="background: var(--orange); width: 100%;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右側：FEVERゲージ & BGM/SE & MENUボタン -->
+        <div style="display: flex; align-items: flex-start; gap: 8px;">
+            <div id="feverBox" class="pixel-hud" style="padding: 8px 10px; min-width: 126px;">
+                <div class="hud-row-top">
+                    <span id="feverTitle">FEVER</span>
+                    <span id="feverVal">0%</span>
+                </div>
+                <div class="pixel-bar-bg">
+                    <div id="feverBar" class="pixel-bar-fill"></div>
+                </div>
+            </div>
+
+            <button id="sfxToggleBtn" type="button" class="px-btn" style="padding: 10px 10px; font-size: 11px;">
+                BGM/SE:ON
+            </button>
+
+            <button id="pauseMenuBtn" type="button" class="px-btn px-btn-gold hidden" style="padding: 10px 12px; font-size: 11px;">
+                [ ⏸ MENU ]
+            </button>
+        </div>
+    </header>
+
+    <!-- ==========================================
+         1. ホーム画面 (SKYHOOK PIXEL)
+         ========================================== -->
+    <section id="homeScreen" class="screen-overlay">
+        <div class="pixel-box dialog-card">
+            <div class="dialog-header-strip">
+                <span>16-BIT PIXEL ACTION</span>
+                <span id="homeBestTag">BEST: 0 // MAX ALT: 0m</span>
+            </div>
+
+            <h1 class="pixel-title">SKYHOOK PIXEL</h1>
+            <div class="pixel-subtitle">大空のフック＆スイング冒険譚</div>
+
+            <div class="equip-summary">
+                <div>
+                    <span>CHARACTER SKIN</span>
+                    <strong id="homeCharName" style="color: #ffffff;">冒険者アオイ</strong>
+                </div>
+                <div>
+                    <span>ROPE / HOOK</span>
+                    <strong id="homeRopeName" style="color: var(--gold);">麻ロープ</strong>
+                </div>
+            </div>
+
+            <div class="btn-stack">
+                <button id="startBtn" type="button" class="px-btn px-btn-start">
+                    [ START // 出撃 ]
+                </button>
+                <div class="btn-pair">
+                    <button id="openLabBtn" type="button" class="px-btn px-btn-gold">
+                        [ SKIN LAB // キャラ変更 ]
+                    </button>
+                    <button id="openRecordsBtn" type="button" class="px-btn">
+                        [ RECORDS // 戦績 ]
+                    </button>
+                </div>
+            </div>
+
+            <div class="help-box">
+                <strong>長押し (HOLD / SPACE)</strong> で気球アンカーにフック射出！上昇中に離すと <strong>CRITICAL!</strong><br>
+                空中の <strong>トゲ機雷</strong> と画面下部の <strong>トゲ溶岩ゾーン</strong> に触れると即ゲームオーバー！
+            </div>
+        </div>
+    </section>
+
+    <!-- ==========================================
+         2. プレイ中ポーズメニュー (PAUSE MENU)
+         ========================================== -->
+    <section id="pauseScreen" class="screen-overlay hidden">
+        <div class="pixel-box dialog-card" style="max-width: 440px;">
+            <div class="dialog-header-strip">
+                <span>PAUSE MENU // 一時停止</span>
+                <span>ESC / P</span>
+            </div>
+
+            <h2 class="pixel-title" style="font-size: 30px; margin-bottom: 14px;">
+                PAUSED
+            </h2>
+
+            <div class="stat-grid" style="margin: 10px 0 16px 0;">
+                <div class="stat-cell">
+                    <div class="stat-k">SCORE</div>
+                    <div id="pauseScore" class="stat-v" style="font-size: 18px;">0</div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-k">高度 / 距離</div>
+                    <div class="stat-v" style="font-size: 16px; color: #ffffff;">
+                        <span id="pauseAlt" style="color: var(--gold);">0</span>m / <span id="pauseDist">0</span>m
+                    </div>
+                </div>
+            </div>
+
+            <div class="btn-stack">
+                <button id="resumeBtn" type="button" class="px-btn px-btn-start">
+                    [ ▶ RESUME // 再開 ]
+                </button>
+                <button id="pauseRestartBtn" type="button" class="px-btn">
+                    [ ↻ RESTART // やり直し ]
+                </button>
+                <div class="btn-pair">
+                    <button id="pauseLabBtn" type="button" class="px-btn px-btn-gold">
+                        [ SKIN LAB // キャラ変更 ]
+                    </button>
+                    <button id="pauseHomeBtn" type="button" class="px-btn px-btn-red">
+                        [ HOME // ホームへ戻る ]
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==========================================
+         3. SKIN LAB (ドット絵キャラ＆ロープ変更)
+         ========================================== -->
+    <section id="skinLabScreen" class="screen-overlay hidden">
+        <div class="pixel-box lab-card">
+            <div class="dialog-header-strip">
+                <span>SKIN LAB // ドット絵カスタマイズ</span>
+                <span style="color: var(--green);">自動セーブ対応</span>
+            </div>
+
+            <div class="lab-grid">
+                <div class="preview-box">
+                    <div class="px-mono" style="font-size: 10px; font-weight: 700; color: #ffffff; text-shadow: 1px 1px 0 #000; margin-bottom: 6px;">
+                        PIXEL PREVIEW
+                    </div>
+                    <canvas id="skinPreviewCanvas"></canvas>
+                    <div style="margin-top: 8px; background: var(--ui-panel); border: 2px solid #ffffff; padding: 6px 8px;">
+                        <div style="font-size: 10px; color: var(--text-sub);">現在の装備</div>
+                        <div id="previewCharLabel" style="font-size: 12px; font-weight: 700; color: #ffffff;">冒険者アオイ</div>
+                        <div id="previewRopeLabel" style="font-size: 11px; color: var(--gold);">麻ロープ</div>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 class="section-label">01 // CHARACTER SKINS (キャラクター 6種)</h3>
+                    <div id="charOptionGrid" class="skin-options"></div>
+
+                    <h3 class="section-label">02 // ROPE & HOOK SKINS (ロープ 6種)</h3>
+                    <div id="ropeOptionGrid" class="skin-options"></div>
+                </div>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; margin-top: 10px; border-top: 3px solid var(--ui-light); padding-top: 12px;">
+                <button id="closeLabBtn" type="button" class="px-btn px-btn-start" style="font-size: 13px; padding: 10px 20px;">
+                    [ OK // 決定して戻る ]
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==========================================
+         4. RECORDS (戦績記録画面)
+         ========================================== -->
+    <section id="recordsScreen" class="screen-overlay hidden">
+        <div class="pixel-box dialog-card">
+            <div class="dialog-header-strip">
+                <span>RECORDS // 冒険の記録</span>
+                <span>16-BIT ARCHIVE</span>
+            </div>
+
+            <h2 class="pixel-title" style="font-size: 26px;">FLIGHT RECORDS</h2>
+
+            <div class="stat-grid">
+                <div class="stat-cell">
+                    <div class="stat-k">HIGH SCORE</div>
+                    <div id="recHighScore" class="stat-v">0</div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-k">MAX ALTITUDE</div>
+                    <div id="recMaxAlt" class="stat-v" style="color: #ffffff;">0m</div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-k">TOTAL DISTANCE</div>
+                    <div id="recTotalDist" class="stat-v" style="color: var(--green);">0m</div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-k">BEST COMBO</div>
+                    <div id="recBestCombo" class="stat-v" style="color: var(--orange);">0</div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-k">TOTAL SWINGS</div>
+                    <div id="recTotalSwings" class="stat-v" style="color: #ffffff;">0</div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-k">FEVER COUNT</div>
+                    <div id="recTotalFevers" class="stat-v" style="color: var(--gold);">0</div>
+                </div>
+            </div>
+
+            <button id="closeRecordsBtn" type="button" class="px-btn" style="width: 100%;">
+                [ BACK // ホームへ戻る ]
+            </button>
+        </div>
+    </section>
+
+    <!-- ==========================================
+         5. ゲームオーバー画面 (GAME OVER // 墜落)
+         ========================================== -->
+    <section id="gameOverScreen" class="screen-overlay hidden">
+        <div class="pixel-box dialog-card" style="border-color: var(--red);">
+            <div class="dialog-header-strip" style="color: var(--red);">
+                <span id="goCauseText">CRASHED // 墜落</span>
+                <span id="newRecordBadge" class="hidden" style="color: var(--gold);">★ NEW RECORD!</span>
+            </div>
+
+            <h2 class="pixel-title" style="font-size: clamp(26px, 6vw, 36px); color: var(--red);">
+                GAME OVER // 墜落
+            </h2>
+
+            <div class="stat-grid">
+                <div class="stat-cell">
+                    <div class="stat-k">FINAL SCORE</div>
+                    <div id="goScore" class="stat-v" style="color: #ffffff;">0</div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-k">HIGH SCORE</div>
+                    <div id="goHighScore" class="stat-v">0</div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-k">DISTANCE / MAX ALT</div>
+                    <div class="stat-v" style="font-size: 16px; color: #ffffff;">
+                        <span id="goDist">0</span>m / <span id="goAlt" style="color: var(--gold);">0</span>m
+                    </div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-k">MAX COMBO</div>
+                    <div id="goCombo" class="stat-v" style="font-size: 18px; color: var(--orange);">0</div>
+                </div>
+            </div>
+
+            <div class="btn-stack">
+                <button id="retryBtn" type="button" class="px-btn px-btn-start">
+                    [ RETRY // もう一度挑戦 (SPACE) ]
+                </button>
+                <div class="btn-pair">
+                    <button id="goLabBtn" type="button" class="px-btn px-btn-gold">
+                        [ SKIN LAB // キャラ変更 ]
+                    </button>
+                    <button id="goHomeBtn" type="button" class="px-btn">
+                        [ HOME // ホームへ戻る ]
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- プレイ中下部ガイド -->
+    <div id="bottomGuide" class="pixel-hud hidden">
+        [長押し] フック発射 // トゲ機雷と下部のトゲ溶岩に注意！
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. ドット絵キャラクター6種 & ロープ6種定義
+        // ==========================================
+        const CHAR_SKINS = [
+            {
+                id: 'aoi',
+                name: '冒険者アオイ',
+                desc: '青いチュニックの少年',
+                hat: '#0099db',
+                skin: '#f4cca1',
+                eyes: '#181425',
+                tunic: '#2b7de9',
+                scarf1: '#e43b44',
+                scarf2: '#fee761',
+                headgear: 'cap'
+            },
+            {
+                id: 'akane',
+                name: '紅の忍者アカネ',
+                desc: '紅白装束の疾風忍者',
+                hat: '#e43b44',
+                skin: '#f4cca1',
+                eyes: '#fee761',
+                tunic: '#a22633',
+                scarf1: '#ffffff',
+                scarf2: '#e43b44',
+                headgear: 'ninja'
+            },
+            {
+                id: 'sora',
+                name: '黄金の騎士ソラ',
+                desc: '輝く黄金甲冑の騎士',
+                hat: '#fee761',
+                skin: '#feae34',
+                eyes: '#ffffff',
+                tunic: '#feae34',
+                scarf1: '#0099db',
+                scarf2: '#ffffff',
+                headgear: 'knight'
+            },
+            {
+                id: 'midori',
+                name: '森の狩人ミドリ',
+                desc: '緑のフードのレンジャー',
+                hat: '#3e8948',
+                skin: '#f4cca1',
+                eyes: '#181425',
+                tunic: '#63c74d',
+                scarf1: '#feae34',
+                scarf2: '#3e8948',
+                headgear: 'hood'
+            },
+            {
+                id: 'kuro',
+                name: '黒猫マント・クロ',
+                desc: '猫耳フードの怪盗',
+                hat: '#262b44',
+                skin: '#f4cca1',
+                eyes: '#fee761',
+                tunic: '#181425',
+                scarf1: '#b55088',
+                scarf2: '#68386c',
+                headgear: 'cat'
+            },
+            {
+                id: 'hoshi',
+                name: '宇宙飛行士ホシ',
+                desc: '白銀のスペーススーツ',
+                hat: '#ffffff',
+                skin: '#2ce8f5',
+                eyes: '#ffffff',
+                tunic: '#c0cbdc',
+                scarf1: '#feae34',
+                scarf2: '#e43b44',
+                headgear: 'astro'
+            }
+        ];
+
+        const ROPE_SKINS = [
+            {
+                id: 'hemp',
+                name: '麻ロープ',
+                desc: '王道の編み込みロープ',
+                col1: '#d77643',
+                col2: '#fee761',
+                style: 'rope',
+                isRainbow: false
+            },
+            {
+                id: 'steel',
+                name: '鋼鉄チェーン',
+                desc: '重厚な銀色の鎖',
+                col1: '#c0cbdc',
+                col2: '#5a6988',
+                style: 'chain',
+                isRainbow: false
+            },
+            {
+                id: 'gold-chain',
+                name: '黄金の鎖',
+                desc: '眩く輝く黄金チェーン',
+                col1: '#fee761',
+                col2: '#feae34',
+                style: 'chain',
+                isRainbow: false
+            },
+            {
+                id: 'fire-whip',
+                name: '炎のムチ',
+                desc: '燃え上がる紅蓮の鞭',
+                col1: '#e43b44',
+                col2: '#fee761',
+                style: 'flame',
+                isRainbow: false
+            },
+            {
+                id: 'ivy-vine',
+                name: 'ツタのツル',
+                desc: '自然の力が宿る緑の蔦',
+                col1: '#63c74d',
+                col2: '#3e8948',
+                style: 'vine',
+                isRainbow: false
+            },
+            {
+                id: 'rainbow',
+                name: '虹の軌跡',
+                desc: '七色に変化する伝説の紐',
+                col1: '#e43b44',
+                col2: '#fee761',
+                style: 'rainbow',
+                isRainbow: true
+            }
+        ];
+
+        const STORAGE_KEY = 'skyhook_pixel_save_v1';
+        let profile = {
+            highScore: 0,
+            maxAltitude: 0,
+            totalDistance: 0,
+            bestCombo: 0,
+            totalRuns: 0,
+            totalSwings: 0,
+            totalFevers: 0,
+            charId: 'aoi',
+            ropeId: 'hemp'
+        };
+
+        try {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) profile = { ...profile, ...JSON.parse(saved) };
+        } catch (e) {}
+
+        function saveProfile() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+            } catch (e) {}
+        }
+
+        function getActiveChar() {
+            return CHAR_SKINS.find(c => c.id === profile.charId) || CHAR_SKINS[0];
+        }
+
+        function getActiveRope() {
+            return ROPE_SKINS.find(r => r.id === profile.ropeId) || ROPE_SKINS[0];
+        }
+
+        // ==========================================
+        // 2. 8-bit チップチューン音源 (Web Audio API)
+        // ==========================================
+        class ChiptuneAudio {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.arpTimer = null;
+                this.step = 0;
+            }
+
+            unlock() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                if (this.muted) this.stopFeverArp();
+                return this.muted;
+            }
+
+            playHook(isSuper) {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(isSuper ? 440 : 320, now);
+                    osc.frequency.setValueAtTime(isSuper ? 880 : 640, now + 0.04);
+                    gain.gain.setValueAtTime(0.14, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.11);
+                } catch (e) {}
+            }
+
+            playJump(tier) {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(260, now);
+                    osc.frequency.exponentialRampToValueAtTime(tier >= 2 ? 1040 : 620, now + 0.14);
+                    gain.gain.setValueAtTime(0.14, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+
+                    if (tier >= 1) {
+                        const notes = tier === 2 ? [523.25, 659.25, 783.99, 1046.5] : [659.25, 987.77];
+                        notes.forEach((f, idx) => {
+                            const o = this.ctx.createOscillator();
+                            const g = this.ctx.createGain();
+                            o.type = 'square';
+                            const t = now + idx * 0.03;
+                            o.frequency.setValueAtTime(f, t);
+                            g.gain.setValueAtTime(0.1, t);
+                            g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+                            o.connect(g);
+                            g.connect(this.ctx.destination);
+                            o.start(t);
+                            o.stop(t + 0.16);
+                        });
+                    }
+                } catch (e) {}
+            }
+
+            playCoin(isGem) {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'square';
+                    const f1 = isGem ? 1046.5 : 987.77;
+                    const f2 = isGem ? 1567.98 : 1318.51;
+                    osc.frequency.setValueAtTime(f1, now);
+                    osc.frequency.setValueAtTime(f2, now + 0.055);
+                    gain.gain.setValueAtTime(0.13, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.18);
+                } catch (e) {}
+            }
+
+            playBoost() {
+                if (this.muted || !this.ctx) return;
+                try {
+                    const now = this.ctx.currentTime;
+                    [330, 440, 660, 880, 1320].forEach((f, i) => {
+                        const o = this.ctx.createOscillator();
+                        const g = this.ctx.createGain();
+                        o.type = 'square';
+                        const t = now + i * 0.035;
+                        o.frequency.setValueAtTime(f, t);
+                        g.gain.setValueAtTime(0.12, t);
+                        g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+                        o.connect(g);
+                        g.connect(this.ctx.destination);
+                        o.start(t);
+                        o.stop(t + 0.14);
+                    });
+                } catch (e) {}
+            }
+
+            startFeverArp() {
+                this.stopFeverArp();
+                if (this.muted || !this.ctx) return;
+                const melody = [523.25, 659.25, 783.99, 1046.5, 880.0, 1046.5, 783.99, 659.25];
+                this.step = 0;
+                this.arpTimer = setInterval(() => {
+                    if (this.muted || !this.ctx) return;
+                    try {
+                        const now = this.ctx.currentTime;
+                        const o = this.ctx.createOscillator();
+                        const g = this.ctx.createGain();
+                        o.type = 'square';
+                        o.frequency.setValueAtTime(melody[this.step % melody.length], now);
+                        this.step++;
+                        g.gain.setValueAtTime(0.065, now);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                        o.connect(g);
+                        g.connect(this.ctx.destination);
+                        o.start(now);
+                        o.stop(now + 0.11);
+                    } catch (e) {}
+                }, 125);
+            }
+
+            stopFeverArp() {
+                if (this.arpTimer) {
+                    clearInterval(this.arpTimer);
+                    this.arpTimer = null;
+                }
+            }
+
+            playCrash() {
+                this.stopFeverArp();
+                if (this.muted || !this.ctx) return;
+                try {
+                    const now = this.ctx.currentTime;
+                    const notes = [392.0, 349.23, 311.13, 261.63, 130.81];
+                    notes.forEach((f, idx) => {
+                        const o = this.ctx.createOscillator();
+                        const g = this.ctx.createGain();
+                        o.type = 'sawtooth';
+                        const t = now + idx * 0.08;
+                        o.frequency.setValueAtTime(f, t);
+                        g.gain.setValueAtTime(0.18, t);
+                        g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+                        o.connect(g);
+                        g.connect(this.ctx.destination);
+                        o.start(t);
+                        o.stop(t + 0.18);
+                    });
+                } catch (e) {}
+            }
+        }
+
+        // ==========================================
+        // 3. DOM参照 & ゲーム物理定数（難易度＆緊張感調整）
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const previewCanvas = document.getElementById('skinPreviewCanvas');
+        const pCtx = previewCanvas.getContext('2d');
+        const audio = new ChiptuneAudio();
+
+        const screenBorderFx = document.getElementById('screenBorderFx');
+        const hudScore = document.getElementById('hudScore');
+        const hudHighScore = document.getElementById('hudHighScore');
+        const hudDist = document.getElementById('hudDist');
+        const hudAlt = document.getElementById('hudAlt');
+        const altZoneBadge = document.getElementById('altZoneBadge');
+        const altZoneLabel = document.getElementById('altZoneLabel');
+        const comboHud = document.getElementById('comboHud');
+        const comboLabel = document.getElementById('comboLabel');
+        const comboBar = document.getElementById('comboBar');
+        const feverBox = document.getElementById('feverBox');
+        const feverTitle = document.getElementById('feverTitle');
+        const feverVal = document.getElementById('feverVal');
+        const feverBar = document.getElementById('feverBar');
+        const bottomGuide = document.getElementById('bottomGuide');
+        const pauseMenuBtn = document.getElementById('pauseMenuBtn');
+
+        const homeScreen = document.getElementById('homeScreen');
+        const pauseScreen = document.getElementById('pauseScreen');
+        const skinLabScreen = document.getElementById('skinLabScreen');
+        const recordsScreen = document.getElementById('recordsScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+
+        // ゲームオーバーになりやすく緊張感のある物理パラメータ
+        const GROUND_Y = 800;
+        const HAZARD_FLOOR_Y = GROUND_Y - 72; // 画面下部のトゲ溶岩ゾーンを高めに設定
+        const GRAVITY = 1540;                 // 重力を強めに設定（落下スピードアップ）
+        const SWING_THRUST = 670;
+        const RELEASE_BOOST_X = 1.14;
+        const RELEASE_BOOST_Y = -160;
+        const MAX_ROPE_LENGTH = 510;          // フック有効距離を適度に絞り精密なタイミングが必要に
+        const MIN_ROPE_LENGTH = 85;
+        const START_X = 180;
+
+        let baseScale = 1;
+        let viewWidth = 1200;
+
+        // 'HOME' | 'PLAYING' | 'PAUSED' | 'SKIN_LAB' | 'RECORDS' | 'GAMEOVER'
+        let screenState = 'HOME';
+        let returnToPauseFromLab = false;
+        let gameOverTimestamp = 0;
+
+        const activePointers = new Set();
+        const activeKeys = new Set();
+        let isHolding = false;
+        let lastTime = 0;
+        let hitStopTimer = 0;
+
+        const SCARF_NODES = 10;
+        const player = {
+            x: START_X,
+            y: 310,
+            vx: 520,
+            vy: -160,
+            radius: 14,
+            angle: 0,
+            isSwinging: false,
+            anchor: null,
+            ropeLength: 0,
+            charge: 0,
+            boostTimer: 0,
+            trail: [],
+            scarf: [],
+            flashAlpha: 0,
+            flashColor: '#ffffff'
+        };
+
+        const camera = {
+            x: 0,
+            y: 0,
+            zoom: 1.0,
+            shake: 0
+        };
+
+        let runDist = 0;
+        let currentAlt = 0;
+        let runMaxAlt = 0;
+        let bonusPts = 0;
+        let score = 0;
+        let combo = 0;
+        let runMaxCombo = 0;
+        let comboTimer = 0;
+        const COMBO_MAX_TIME = 4.2;
+
+        let feverGauge = 0;
+        let isFever = false;
+        let feverTimer = 0;
+        const FEVER_DURATION = 8.0;
+
+        let anchors = [];
+        let mines = [];       // 空中のトゲ機雷（接触で即ゲームオーバー）
+        let collectibles = [];
+        let boostRings = [];
+        let particles = [];
+        let shockwaves = [];
+        let callouts = [];
+        let nextSpawnX = 0;
+
+        let pixelClouds = [];
+        let distantMountains = [];
+        let ruinTowers = [];
+        let spaceStars = [];
+
+        // ==========================================
+        // 4. リサイズ＆ドット絵背景生成
+        // ==========================================
+        function handleResize() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            canvas.width = Math.max(1, Math.floor(w * dpr));
+            canvas.height = Math.max(1, Math.floor(h * dpr));
+            ctx.imageSmoothingEnabled = false;
+
+            baseScale = Math.max(0.1, h / GROUND_Y);
+            viewWidth = w / baseScale;
+
+            if (previewCanvas) {
+                const rect = previewCanvas.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) {
+                    previewCanvas.width = Math.floor(rect.width * dpr);
+                    previewCanvas.height = Math.floor(rect.height * dpr);
+                    pCtx.imageSmoothingEnabled = false;
+                }
+            }
+        }
+        window.addEventListener('resize', handleResize);
+
+        function buildPixelWorld() {
+            pixelClouds = [];
+            for (let i = 0; i < 24; i++) {
+                pixelClouds.push({
+                    x: Math.random() * 3400,
+                    y: -300 + Math.random() * 680,
+                    scale: 4 + Math.floor(Math.random() * 3) * 2,
+                    speed: 12 + Math.random() * 18
+                });
+            }
+
+            distantMountains = [];
+            let mx = -200;
+            while (mx < 3400) {
+                const w = 180 + Math.floor(Math.random() * 5) * 32;
+                const h = 160 + Math.floor(Math.random() * 6) * 24;
+                distantMountains.push({ x: mx, w, h });
+                mx += w * 0.72;
+            }
+
+            ruinTowers = [];
+            let tx = -200;
+            while (tx < 3400) {
+                const w = 96 + Math.floor(Math.random() * 4) * 24;
+                const h = 130 + Math.floor(Math.random() * 6) * 28;
+                ruinTowers.push({ x: tx, w, h });
+                tx += w + 80 + Math.random() * 110;
+            }
+
+            spaceStars = [];
+            for (let i = 0; i < 160; i++) {
+                spaceStars.push({
+                    x: Math.random() * 3400,
+                    y: -2500 + Math.random() * 2100,
+                    size: Math.random() > 0.7 ? 6 : 4,
+                    color: Math.random() > 0.5 ? '#ffffff' : '#fee761',
+                    phase: Math.random() * 6.28
+                });
+            }
+        }
+
+        function resetEntities() {
+            player.x = START_X;
+            player.y = 300;
+            player.vx = 520;
+            player.vy = -170;
+            player.isSwinging = false;
+            player.anchor = null;
+            player.charge = 0;
+            player.boostTimer = 0;
+            player.trail = [];
+            player.flashAlpha = 0;
+
+            player.scarf = [];
+            for (let i = 0; i < SCARF_NODES; i++) {
+                player.scarf.push({ x: player.x - i * 8, y: player.y });
+            }
+
+            camera.x = 0;
+            camera.y = 0;
+            camera.zoom = 1.0;
+            camera.shake = 0;
+
+            anchors = [];
+            mines = [];
+            collectibles = [];
+            boostRings = [];
+            particles = [];
+            shockwaves = [];
+            callouts = [];
+
+            // 序盤の確定アンカー
+            anchors.push({ x: 350, y: 150, radius: 14, type: 'normal', anim: 0 });
+            anchors.push({ x: 645, y: 135, radius: 14, type: 'normal', anim: 1.2 });
+            anchors.push({ x: 700, y: -175, radius: 17, type: 'super', anim: 0.5 });
+
+            // 最初のトゲ機雷（中盤への導線として視認しやすい位置に1つ配置）
+            mines.push({
+                x: 920,
+                baseY: 315,
+                y: 315,
+                radius: 17,
+                bobAmp: 24,
+                bobFreq: 2.2,
+                phase: 0
+            });
+
+            nextSpawnX = 950;
+            populateAhead(3600);
+        }
+
+        function populateAhead(targetX) {
+            while (nextSpawnX < targetX) {
+                // アンカー間隔をやや広めにし、ミス時の緊張感を高める
+                const spacing = 285 + Math.random() * 95;
+
+                // 1. 低空・気球プロペラアンカー
+                const lowY = 95 + Math.random() * 155;
+                anchors.push({
+                    x: nextSpawnX,
+                    y: lowY,
+                    radius: 14,
+                    type: 'normal',
+                    anim: Math.random() * 6.28
+                });
+
+                // 2. 中高度・黄金スーパーアンカー
+                if (Math.random() < 0.8) {
+                    const midY = -135 - Math.random() * 220;
+                    const isSuper = Math.random() < 0.65;
+                    anchors.push({
+                        x: nextSpawnX + (Math.random() - 0.5) * 90,
+                        y: midY,
+                        radius: isSuper ? 17 : 14,
+                        type: isSuper ? 'super' : 'normal',
+                        anim: Math.random() * 6.28
+                    });
+                }
+
+                // 3. 高高度・宇宙空間アンカー
+                if (Math.random() < 0.72) {
+                    const highY = -490 - Math.random() * 410;
+                    anchors.push({
+                        x: nextSpawnX + (Math.random() - 0.5) * 110,
+                        y: highY,
+                        radius: 17,
+                        type: 'super',
+                        anim: Math.random() * 6.28
+                    });
+                }
+
+                const midX = nextSpawnX - spacing * 0.5;
+
+                // 空中のトゲ機雷（SPIKED MINE）配置：当たり判定が明確で緊張感アップ
+                if (nextSpawnX > 1050 && Math.random() < 0.62) {
+                    const mineY = lowY + 185 + Math.random() * 95;
+                    mines.push({
+                        x: midX + (Math.random() - 0.5) * 50,
+                        baseY: Math.min(mineY, HAZARD_FLOOR_Y - 85),
+                        y: mineY,
+                        radius: 17,
+                        bobAmp: 18 + Math.random() * 22,
+                        bobFreq: 2.0 + Math.random() * 1.4,
+                        phase: Math.random() * 6.28
+                    });
+                }
+
+                // 上空のトゲ機雷
+                if (nextSpawnX > 1300 && Math.random() < 0.48) {
+                    const skyMineY = -90 - Math.random() * 460;
+                    mines.push({
+                        x: midX + (Math.random() - 0.5) * 80,
+                        baseY: skyMineY,
+                        y: skyMineY,
+                        radius: 18,
+                        bobAmp: 26,
+                        bobFreq: 2.4,
+                        phase: Math.random() * 6.28
+                    });
+                }
+
+                // コイン・ブルージェム・ブーストリング
+                const r = Math.random();
+                if (r < 0.24 && nextSpawnX > 1000) {
+                    boostRings.push({
+                        x: midX,
+                        y: lowY + 120 + Math.random() * 70,
+                        radius: 34,
+                        triggered: false,
+                        anim: 0
+                    });
+                } else {
+                    const coinY = lowY + 115 + Math.random() * 75;
+                    for (let i = 0; i < 3; i++) {
+                        collectibles.push({
+                            x: midX + (i - 1) * 40,
+                            y: coinY - (1 - Math.abs(i - 1)) * 16,
+                            radius: 11,
+                            isGem: false,
+                            collected: false,
+                            phase: i * 0.7
+                        });
+                    }
+                }
+
+                if (Math.random() < 0.5) {
+                    const skyGemY = -220 - Math.random() * 450;
+                    for (let i = 0; i < 3; i++) {
+                        collectibles.push({
+                            x: midX + (i - 1) * 44,
+                            y: skyGemY - (1 - Math.abs(i - 1)) * 20,
+                            radius: 12,
+                            isGem: true,
+                            collected: false,
+                            phase: i * 0.6
+                        });
+                    }
+                }
+
+                nextSpawnX += spacing;
+            }
+
+            const pruneX = camera.x - 1000;
+            anchors = anchors.filter(a => a.x > pruneX);
+            mines = mines.filter(m => m.x > pruneX);
+            collectibles = collectibles.filter(c => !c.collected && c.x > pruneX);
+            boostRings = boostRings.filter(b => b.x > pruneX);
+        }
+
+        // ==========================================
+        // 5. スイング物理・クリティカル・フィーバー
+        // ==========================================
+        function findBestAnchor() {
+            let best = null;
+            let bestCost = Infinity;
+            for (const a of anchors) {
+                const dx = a.x - player.x;
+                const dy = a.y - player.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist <= MAX_ROPE_LENGTH && a.y < player.y + 95 && dx > -160) {
+                    const fwdBonus = dx >= -20 ? -155 : 210;
+                    const climbBonus = (player.vy < -110 && a.y < player.y - 35) ? -105 : 0;
+                    const superBonus = a.type === 'super' ? -40 : 0;
+                    const cost = dist + fwdBonus + climbBonus + superBonus;
+                    if (cost < bestCost) {
+                        bestCost = cost;
+                        best = a;
+                    }
+                }
+            }
+            return best;
+        }
+
+        function addFever(amount) {
+            if (isFever) {
+                feverTimer = Math.min(FEVER_DURATION, feverTimer + amount * 0.018);
+                return;
+            }
+            feverGauge = Math.min(100, feverGauge + amount);
+            if (feverGauge >= 100) {
+                isFever = true;
+                feverTimer = FEVER_DURATION;
+                feverGauge = 100;
+                hitStopTimer = 0.04;
+                camera.shake = 14;
+                player.flashAlpha = 0.3;
+                player.flashColor = '#fee761';
+                player.vx = Math.max(player.vx * 1.18, 860);
+                player.vy = Math.min(player.vy, -320);
+
+                if (screenState === 'PLAYING') {
+                    profile.totalFevers = (profile.totalFevers || 0) + 1;
+                    saveProfile();
+                    audio.startFeverArp();
+                }
+                spawnShockwave(player.x, player.y, '#fee761', 160);
+                spawnPixelParticles(player.x, player.y, ['#fee761', '#feae34', '#ffffff'], 28, 420);
+                spawnCallout(player.x, player.y - 42, '★ FEVER x2 ★', '#fee761', 22);
+                updateBorderStyle();
+            }
+        }
+
+        function attachHook() {
+            if (player.isSwinging) return;
+            const target = findBestAnchor();
+            if (!target) return;
+
+            player.isSwinging = true;
+            player.anchor = target;
+            player.charge = 0;
+            const dist = Math.hypot(target.x - player.x, target.y - player.y);
+            player.ropeLength = Math.max(MIN_ROPE_LENGTH, Math.min(dist, MAX_ROPE_LENGTH));
+
+            const isSuper = target.type === 'super';
+            if (screenState === 'PLAYING') {
+                profile.totalSwings = (profile.totalSwings || 0) + 1;
+                audio.playHook(isSuper);
+            }
+
+            const col = isSuper ? '#fee761' : getActiveRope().col1;
+            spawnShockwave(target.x, target.y, col, isSuper ? 70 : 50);
+            spawnPixelParticles(target.x, target.y, [col, '#ffffff'], 12, 220);
+            updateBorderStyle();
+        }
+
+        function releaseHook() {
+            if (!player.isSwinging) {
+                updateBorderStyle();
+                return;
+            }
+
+            player.isSwinging = false;
+            const prevAnchor = player.anchor;
+            const charge = player.charge;
+            player.anchor = null;
+            player.charge = 0;
+
+            const isSuper = prevAnchor && prevAnchor.type === 'super';
+            const speed = Math.hypot(player.vx, player.vy);
+            let tier = 0;
+
+            if (player.vx > 60) {
+                const launchAng = Math.atan2(-player.vy, player.vx);
+                const goodAngle = launchAng > 0.08 && launchAng < 1.15;
+
+                if (isSuper || (goodAngle && charge >= 0.62 && speed > 410)) {
+                    tier = 2;
+                    const mult = isSuper ? 1.24 : 1.14;
+                    player.vx = Math.max(player.vx * RELEASE_BOOST_X * mult, 840);
+                    player.vy += RELEASE_BOOST_Y - (isSuper ? 185 : 105);
+                    player.boostTimer = Math.max(player.boostTimer, 0.5);
+
+                    const pts = isSuper ? 300 : 200;
+                    bonusPts += pts * (isFever ? 2 : 1);
+                    addFever(isSuper ? 22 : 16);
+
+                    if (screenState === 'PLAYING') hitStopTimer = 0.04;
+                    camera.shake = isSuper ? 12 : 8;
+                    player.flashAlpha = 0.2;
+                    player.flashColor = '#fee761';
+
+                    const msg = isSuper ? `SUPER JUMP! +${pts}` : `CRITICAL! +${pts}`;
+                    spawnCallout(player.x, player.y - 34, msg, '#fee761', 20);
+                    spawnShockwave(player.x, player.y, '#fee761', 96);
+                } else if (goodAngle && speed > 380) {
+                    tier = 1;
+                    player.vx *= RELEASE_BOOST_X * 1.06;
+                    player.vy += RELEASE_BOOST_Y - 50;
+                    player.boostTimer = Math.max(player.boostTimer, 0.28);
+
+                    const pts = 120;
+                    bonusPts += pts * (isFever ? 2 : 1);
+                    addFever(11);
+                    spawnCallout(player.x, player.y - 26, `NICE! +${pts}`, '#ffffff', 17);
+                    spawnShockwave(player.x, player.y, '#ffffff', 64);
+                } else {
+                    player.vx *= RELEASE_BOOST_X;
+                    player.vy += RELEASE_BOOST_Y;
+                    addFever(4);
+                }
+            }
+
+            if (screenState === 'PLAYING') audio.playJump(tier);
+            const burstCols = tier === 2 ? ['#fee761', '#e43b44', '#ffffff'] : [getActiveRope().col1, '#ffffff'];
+            spawnPixelParticles(player.x, player.y, burstCols, tier === 2 ? 20 : 12, 280);
+            updateBorderStyle();
+        }
+
+        function spawnPixelParticles(x, y, colors, count, maxSpeed) {
+            for (let i = 0; i < count; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const s = 50 + Math.random() * maxSpeed;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(a) * s,
+                    vy: Math.sin(a) * s,
+                    life: 1.0,
+                    decay: 1.4 + Math.random() * 1.4,
+                    size: (2 + Math.floor(Math.random() * 3)) * 2,
+                    color: colors[i % colors.length]
+                });
+            }
+        }
+
+        function spawnShockwave(x, y, color, maxRadius) {
+            shockwaves.push({ x, y, radius: 8, maxRadius, life: 1.0, color });
+        }
+
+        function spawnCallout(x, y, text, color, size) {
+            callouts.push({ x, y, vy: -76, text, color, size, life: 1.0 });
+        }
+
+        function updateBorderStyle() {
+            screenBorderFx.classList.remove('holding', 'fever', 'danger');
+            if (screenState === 'GAMEOVER') {
+                screenBorderFx.classList.add('danger');
+                return;
+            }
+            if (screenState !== 'PLAYING') return;
+            if (isFever) {
+                screenBorderFx.classList.add('fever');
+            } else if (isHolding) {
+                screenBorderFx.classList.add('holding');
+            }
+
+            if (isHolding) {
+                bottomGuide.style.color = '#fee761';
+                bottomGuide.textContent = player.isSwinging
+                    ? '[チャージ中] 上昇角度で離すと CRITICAL JUMP!'
+                    : '[フック探索中] アンカーを探しています...';
+            } else {
+                bottomGuide.style.color = '#ffffff';
+                bottomGuide.textContent = '[長押し] フック発射 // トゲ機雷と下部のトゲ溶岩に注意！';
+            }
+        }
+
+        // ==========================================
+        // 6. 画面切り替え・ポーズメニュー・ゲームオーバー
+        // ==========================================
+        function syncLabels() {
+            const ch = getActiveChar();
+            const rp = getActiveRope();
+
+            hudHighScore.textContent = profile.highScore.toLocaleString();
+            document.getElementById('homeBestTag').textContent =
+                `BEST: ${profile.highScore.toLocaleString()} // MAX ALT: ${profile.maxAltitude.toLocaleString()}m`;
+            document.getElementById('homeCharName').textContent = ch.name;
+            document.getElementById('homeRopeName').textContent = rp.name;
+            document.getElementById('homeRopeName').style.color = rp.col1;
+
+            document.getElementById('previewCharLabel').textContent = ch.name;
+            document.getElementById('previewRopeLabel').textContent = rp.name;
+            document.getElementById('previewRopeLabel').style.color = rp.col1;
+
+            document.getElementById('recHighScore').textContent = profile.highScore.toLocaleString();
+            document.getElementById('recMaxAlt').textContent = `${profile.maxAltitude.toLocaleString()}m`;
+            document.getElementById('recTotalDist').textContent = `${profile.totalDistance.toLocaleString()}m`;
+            document.getElementById('recBestCombo').textContent = profile.bestCombo;
+            document.getElementById('recTotalSwings').textContent = (profile.totalSwings || 0).toLocaleString();
+            document.getElementById('recTotalFevers').textContent = (profile.totalFevers || 0).toLocaleString();
+        }
+
+        function renderSkinLabButtons() {
+            const charGrid = document.getElementById('charOptionGrid');
+            const ropeGrid = document.getElementById('ropeOptionGrid');
+            charGrid.innerHTML = '';
+            ropeGrid.innerHTML = '';
+
+            CHAR_SKINS.forEach(item => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `skin-btn ${profile.charId === item.id ? 'active' : ''}`;
+                btn.innerHTML = `
+                    <div class="swatch-row">
+                        <span class="swatch" style="background:${item.tunic};"></span>
+                        <span class="swatch" style="background:${item.scarf1};"></span>
+                    </div>
+                    <span class="skin-name">${item.name}</span>
+                    <span class="skin-desc">${item.desc}</span>
+                `;
+                btn.addEventListener('click', () => {
+                    profile.charId = item.id;
+                    saveProfile();
+                    renderSkinLabButtons();
+                    syncLabels();
+                });
+                charGrid.appendChild(btn);
+            });
+
+            ROPE_SKINS.forEach(mod => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `skin-btn ${profile.ropeId === mod.id ? 'active' : ''}`;
+                const bg = mod.isRainbow
+                    ? 'linear-gradient(90deg, #e43b44, #fee761, #63c74d, #0099db)'
+                    : mod.col1;
+                btn.innerHTML = `
+                    <div class="swatch-row">
+                        <span class="swatch" style="width: 26px; background:${bg};"></span>
+                    </div>
+                    <span class="skin-name">${mod.name}</span>
+                    <span class="skin-desc">${mod.desc}</span>
+                `;
+                btn.addEventListener('click', () => {
+                    profile.ropeId = mod.id;
+                    saveProfile();
+                    renderSkinLabButtons();
+                    syncLabels();
+                });
+                ropeGrid.appendChild(btn);
+            });
+        }
+
+        function switchScreen(next) {
+            screenState = next;
+            activePointers.clear();
+            activeKeys.clear();
+            isHolding = false;
+            audio.stopFeverArp();
+
+            homeScreen.classList.add('hidden');
+            pauseScreen.classList.add('hidden');
+            skinLabScreen.classList.add('hidden');
+            recordsScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            bottomGuide.classList.add('hidden');
+            pauseMenuBtn.classList.add('hidden');
+
+            if (next === 'HOME') {
+                returnToPauseFromLab = false;
+                resetEntities();
+                homeScreen.classList.remove('hidden');
+            } else if (next === 'PAUSED') {
+                document.getElementById('pauseScore').textContent = score.toLocaleString();
+                document.getElementById('pauseAlt').textContent = currentAlt.toLocaleString();
+                document.getElementById('pauseDist').textContent = runDist.toLocaleString();
+                pauseScreen.classList.remove('hidden');
+            } else if (next === 'SKIN_LAB') {
+                skinLabScreen.classList.remove('hidden');
+                handleResize();
+                renderSkinLabButtons();
+            } else if (next === 'RECORDS') {
+                recordsScreen.classList.remove('hidden');
+            } else if (next === 'GAMEOVER') {
+                gameOverScreen.classList.remove('hidden');
+            } else if (next === 'PLAYING') {
+                bottomGuide.classList.remove('hidden');
+                pauseMenuBtn.classList.remove('hidden');
+                if (isFever && !audio.muted) audio.startFeverArp();
+            }
+
+            syncLabels();
+            updateBorderStyle();
+        }
+
+        function pauseGame() {
+            if (screenState === 'PLAYING') switchScreen('PAUSED');
+        }
+
+        function resumeGame() {
+            if (screenState === 'PAUSED') {
+                lastTime = performance.now();
+                switchScreen('PLAYING');
+            }
+        }
+
+        function startGame() {
+            audio.unlock();
+            returnToPauseFromLab = false;
+            hitStopTimer = 0;
+            runDist = 0;
+            currentAlt = 0;
+            runMaxAlt = 0;
+            bonusPts = 0;
+            score = 0;
+            combo = 0;
+            runMaxCombo = 0;
+            comboTimer = 0;
+            feverGauge = 0;
+            isFever = false;
+            feverTimer = 0;
+
+            resetEntities();
+            switchScreen('PLAYING');
+            updateHud();
+        }
+
+        function triggerGameOver(causeLabel) {
+            if (screenState !== 'PLAYING') return;
+            player.isSwinging = false;
+            player.anchor = null;
+            isFever = false;
+            gameOverTimestamp = performance.now();
+            audio.playCrash();
+
+            hitStopTimer = 0.06;
+            camera.shake = 26;
+            player.flashAlpha = 0.5;
+            player.flashColor = '#e43b44';
+
+            const impactY = Math.min(player.y, HAZARD_FLOOR_Y);
+            spawnShockwave(player.x, impactY, '#e43b44', 170);
+            spawnShockwave(player.x, impactY, '#fee761', 95);
+            spawnPixelParticles(player.x, impactY, ['#e43b44', '#feae34', '#fee761', '#ffffff'], 44, 500);
+
+            let isNewRecord = false;
+            if (score > profile.highScore) {
+                profile.highScore = score;
+                isNewRecord = true;
+            }
+            if (runMaxAlt > profile.maxAltitude) profile.maxAltitude = runMaxAlt;
+            if (runMaxCombo > profile.bestCombo) profile.bestCombo = runMaxCombo;
+            profile.totalRuns += 1;
+            profile.totalDistance += runDist;
+            saveProfile();
+
+            document.getElementById('goCauseText').textContent = causeLabel;
+            document.getElementById('goScore').textContent = score.toLocaleString();
+            document.getElementById('goHighScore').textContent = profile.highScore.toLocaleString();
+            document.getElementById('goDist').textContent = runDist.toLocaleString();
+            document.getElementById('goAlt').textContent = runMaxAlt.toLocaleString();
+            document.getElementById('goCombo').textContent = runMaxCombo;
+            document.getElementById('newRecordBadge').classList.toggle('hidden', !isNewRecord || score === 0);
+
+            switchScreen('GAMEOVER');
+        }
+
+        function updateHud() {
+            score = runDist * 10 + bonusPts;
+            hudScore.textContent = score.toLocaleString();
+            hudHighScore.textContent = Math.max(profile.highScore, score).toLocaleString();
+            hudDist.textContent = runDist.toLocaleString();
+            hudAlt.textContent = currentAlt.toLocaleString();
+
+            if (currentAlt >= 360) {
+                altZoneBadge.classList.remove('hidden');
+                altZoneLabel.textContent = '宇宙空間エリア // SCORE x2.0';
+            } else if (currentAlt >= 150) {
+                altZoneBadge.classList.remove('hidden');
+                altZoneLabel.textContent = '成層圏エリア // SCORE x1.5';
+            } else {
+                altZoneBadge.classList.add('hidden');
+            }
+
+            if (combo > 1) {
+                comboHud.classList.remove('hidden');
+                const mult = (1 + (combo - 1) * 0.25).toFixed(2);
+                comboLabel.textContent = `${combo} COMBO x${mult}`;
+                comboBar.style.width = `${Math.max(0, (comboTimer / COMBO_MAX_TIME) * 100)}%`;
+            } else {
+                comboHud.classList.add('hidden');
+            }
+
+            if (isFever) {
+                feverBox.style.borderColor = 'var(--orange)';
+                feverTitle.textContent = 'FEVER x2';
+                feverTitle.style.color = 'var(--orange)';
+                feverVal.textContent = 'MAX';
+                feverBar.classList.add('fever');
+                feverBar.style.width = `${Math.max(0, (feverTimer / FEVER_DURATION) * 100)}%`;
+            } else {
+                feverBox.style.borderColor = '#ffffff';
+                feverTitle.textContent = 'FEVER';
+                feverTitle.style.color = 'var(--gold)';
+                feverVal.textContent = `${Math.round(feverGauge)}%`;
+                feverBar.classList.remove('fever');
+                feverBar.style.width = `${Math.round(feverGauge)}%`;
+            }
+        }
+
+        // ==========================================
+        // 7. シミュレーション更新
+        // ==========================================
+        function updateScarf(dt) {
+            if (player.scarf.length === 0) return;
+            player.scarf[0].x = player.x - Math.cos(player.angle) * 6;
+            player.scarf[0].y = player.y - Math.sin(player.angle) * 6 + 2;
+            const segLen = 7;
+            for (let i = 1; i < player.scarf.length; i++) {
+                const prev = player.scarf[i - 1];
+                const curr = player.scarf[i];
+                curr.x -= 110 * dt;
+                curr.y += Math.sin(performance.now() * 0.015 + i * 0.9) * 32 * dt;
+                const dx = curr.x - prev.x;
+                const dy = curr.y - prev.y;
+                const d = Math.hypot(dx, dy) || 0.001;
+                if (d > segLen) {
+                    curr.x = prev.x + (dx / d) * segLen;
+                    curr.y = prev.y + (dy / d) * segLen;
+                }
+            }
+        }
+
+        function updateWorld(dt) {
+            if (screenState === 'PAUSED') return;
+
+            if (hitStopTimer > 0) {
+                hitStopTimer -= dt;
+                return;
+            }
+
+            const simDt = (screenState === 'GAMEOVER') ? dt * 0.4 : dt;
+            const timeSec = performance.now() * 0.001;
+
+            for (const a of anchors) a.anim += simDt * 6;
+            for (const r of boostRings) r.anim += simDt * 6;
+            for (const m of mines) {
+                m.y = m.baseY + Math.sin(timeSec * m.bobFreq + m.phase) * m.bobAmp;
+            }
+
+            if (player.flashAlpha > 0) player.flashAlpha = Math.max(0, player.flashAlpha - 1.6 * simDt);
+            if (camera.shake > 0) camera.shake = Math.max(0, camera.shake - 55 * simDt);
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * simDt;
+                p.y += p.vy * simDt;
+                p.vy += 280 * simDt;
+                p.life -= p.decay * simDt;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                const sw = shockwaves[i];
+                sw.life -= 2.2 * simDt;
+                sw.radius += (sw.maxRadius - sw.radius) * 10 * simDt;
+                if (sw.life <= 0) shockwaves.splice(i, 1);
+            }
+            for (let i = callouts.length - 1; i >= 0; i--) {
+                const c = callouts[i];
+                c.y += c.vy * simDt;
+                c.life -= 1.0 * simDt;
+                if (c.life <= 0) callouts.splice(i, 1);
+            }
+
+            if (screenState === 'GAMEOVER') return;
+            const isDemo = (screenState !== 'PLAYING');
+
+            if (isDemo) {
+                if (!player.isSwinging) {
+                    if (player.y > 300 && player.vy > -35) attachHook();
+                } else if (player.anchor) {
+                    const ang = Math.atan2(-player.vy, player.vx);
+                    if (player.x > player.anchor.x + 30 && ang > 0.25 && player.y < 360) releaseHook();
+                }
+                if (player.y > HAZARD_FLOOR_Y - 70) {
+                    player.y = 290;
+                    player.vy = -210;
+                    player.vx = 540;
+                }
+            } else {
+                if (isHolding && !player.isSwinging) attachHook();
+
+                if (isFever) {
+                    feverTimer -= dt;
+                    feverGauge = Math.max(0, (feverTimer / FEVER_DURATION) * 100);
+                    if (feverTimer <= 0) {
+                        isFever = false;
+                        feverGauge = 0;
+                        audio.stopFeverArp();
+                        updateBorderStyle();
+                    }
+                }
+                if (combo > 0) {
+                    comboTimer -= dt;
+                    if (comboTimer <= 0) combo = 0;
+                }
+            }
+
+            if (player.boostTimer > 0) player.boostTimer -= dt;
+
+            // 振り子運動
+            if (player.isSwinging && player.anchor) {
+                player.vy += GRAVITY * dt;
+                const thrust = player.anchor.type === 'super' ? SWING_THRUST * 1.3 : SWING_THRUST;
+                if (player.y > player.anchor.y - 25) {
+                    player.vx += thrust * dt;
+                }
+                player.charge = Math.min(1.0, player.charge + 1.5 * dt);
+
+                player.x += player.vx * dt;
+                player.y += player.vy * dt;
+
+                const dx = player.x - player.anchor.x;
+                const dy = player.y - player.anchor.y;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist > player.ropeLength) {
+                    const nx = dx / dist;
+                    const ny = dy / dist;
+                    player.x = player.anchor.x + nx * player.ropeLength;
+                    player.y = player.anchor.y + ny * player.ropeLength;
+
+                    const radVel = player.vx * nx + player.vy * ny;
+                    if (radVel > 0) {
+                        player.vx -= radVel * nx;
+                        player.vy -= radVel * ny;
+                    }
+                }
+                if (player.ropeLength > 140) player.ropeLength -= 52 * dt;
+                player.angle = Math.atan2(player.vy, player.vx);
+            } else {
+                const gFactor = (player.boostTimer > 0 || isFever) ? 0.56 : 0.96;
+                player.vy += GRAVITY * gFactor * dt;
+                player.vx *= (1 - 0.045 * dt);
+                player.x += player.vx * dt;
+                player.y += player.vy * dt;
+                player.angle = Math.atan2(player.vy, player.vx);
+            }
+
+            updateScarf(dt);
+
+            player.trail.push({ x: player.x, y: player.y, isFever });
+            if (player.trail.length > 22) player.trail.shift();
+
+            if (screenState === 'PLAYING') {
+                const dMeters = Math.max(0, Math.floor((player.x - START_X) / 25));
+                if (dMeters > runDist) runDist = dMeters;
+
+                currentAlt = Math.max(0, Math.floor((HAZARD_FLOOR_Y - player.y) / 4));
+                if (currentAlt > runMaxAlt) runMaxAlt = currentAlt;
+
+                if (currentAlt >= 150) {
+                    const rate = currentAlt >= 360 ? 180 : 90;
+                    bonusPts += Math.round(rate * dt * (isFever ? 2 : 1));
+                    addFever(4.5 * dt);
+                }
+
+                // コイン・ブルージェム回収＆FEVER吸引
+                const magnetR = isFever ? 260 : 52;
+                for (const item of collectibles) {
+                    if (item.collected) continue;
+                    const dx = player.x - item.x;
+                    const dy = player.y - item.y;
+                    const d = Math.hypot(dx, dy);
+
+                    if (d < magnetR && d > 1) {
+                        const pull = isFever ? 1240 : 400;
+                        item.x += (dx / d) * pull * dt;
+                        item.y += (dy / d) * pull * dt;
+                    }
+
+                    if (d < player.radius + item.radius + 14) {
+                        item.collected = true;
+                        combo++;
+                        if (combo > runMaxCombo) runMaxCombo = combo;
+                        comboTimer = COMBO_MAX_TIME;
+
+                        const base = item.isGem ? 200 : 100;
+                        const altMult = currentAlt >= 360 ? 2.0 : (currentAlt >= 150 ? 1.5 : 1.0);
+                        const pts = Math.round(base * (1 + (combo - 1) * 0.25) * altMult * (isFever ? 2 : 1));
+                        bonusPts += pts;
+                        addFever(item.isGem ? 14 : 9);
+                        audio.playCoin(item.isGem);
+
+                        const col = item.isGem ? '#2ce8f5' : '#fee761';
+                        spawnShockwave(item.x, item.y, col, 48);
+                        spawnPixelParticles(item.x, item.y, [col, '#ffffff'], 10, 210);
+                        spawnCallout(item.x, item.y - 16, `+${pts}`, col, 17);
+                    }
+                }
+
+                // ブーストリング判定
+                for (const ring of boostRings) {
+                    if (ring.triggered) continue;
+                    if (Math.hypot(player.x - ring.x, player.y - ring.y) < player.radius + ring.radius + 14) {
+                        ring.triggered = true;
+                        player.boostTimer = 0.85;
+                        player.flashAlpha = 0.24;
+                        player.flashColor = '#2ce8f5';
+                        player.vx = Math.max(player.vx * 1.35, 1040);
+                        player.vy = Math.min(player.vy, -400);
+
+                        combo++;
+                        if (combo > runMaxCombo) runMaxCombo = combo;
+                        comboTimer = COMBO_MAX_TIME;
+
+                        const pts = 350 * (isFever ? 2 : 1);
+                        bonusPts += pts;
+                        addFever(20);
+
+                        hitStopTimer = 0.035;
+                        audio.playBoost();
+                        camera.shake = 12;
+                        spawnShockwave(ring.x, ring.y, '#2ce8f5', 135);
+                        spawnPixelParticles(ring.x, ring.y, ['#2ce8f5', '#fee761', '#ffffff'], 24, 380);
+                        spawnCallout(ring.x, ring.y - 24, `DASH RING +${pts}`, '#2ce8f5', 20);
+                    }
+                }
+
+                updateHud();
+
+                // 1. 空中のトゲ機雷（SPIKED MINE）接触で即ゲームオーバー
+                for (const m of mines) {
+                    const hitDist = player.radius + m.radius - 2;
+                    if (Math.hypot(player.x - m.x, player.y - m.y) < hitDist) {
+                        triggerGameOver('SPIKED MINE // トゲ機雷に激突');
+                        return;
+                    }
+                }
+
+                // 2. 画面下部のトゲ溶岩ゾーン落下で即ゲームオーバー
+                if (player.y + player.radius >= HAZARD_FLOOR_Y) {
+                    triggerGameOver('LAVA HAZARD // 溶岩地帯に墜落');
+                    return;
+                }
+            }
+
+            // 上空制限なし・ダイナミックズームアウトカメラ
+            const heightAbove = Math.max(0, 260 - player.y);
+            const altZoom = 1.0 - Math.min(0.54, heightAbove * 0.00052);
+            const speed = Math.hypot(player.vx, player.vy);
+            const velZoom = 1.0 - Math.max(0, Math.min(0.11, (speed - 540) * 0.00016));
+            const targetZoom = isDemo ? 0.92 : Math.max(0.42, Math.min(1.02, Math.min(altZoom, velZoom)));
+
+            camera.zoom += (targetZoom - camera.zoom) * Math.min(1, 4.2 * dt);
+
+            const effW = viewWidth / camera.zoom;
+            const effH = GROUND_Y / camera.zoom;
+
+            const targetCamX = player.x - effW * 0.27;
+            camera.x += (targetCamX - camera.x) * Math.min(1, 10 * dt);
+
+            const baseCamY = GROUND_Y - effH;
+            const skyCamY = player.y - effH * 0.44;
+            const targetCamY = Math.min(baseCamY, skyCamY);
+            camera.y += (targetCamY - camera.y) * Math.min(1, 6.5 * dt);
+
+            populateAhead(camera.x + effW + 1200);
+        }
+
+        // ==========================================
+        // 8. 16-bit ドット絵描画関数群
+        // ==========================================
+        function drawPixelCloud(targetCtx, cx, cy, s) {
+            targetCtx.fillStyle = '#c0cbdc';
+            targetCtx.fillRect(cx - s * 4, cy + s, s * 10, s * 2);
+            targetCtx.fillStyle = '#ffffff';
+            targetCtx.fillRect(cx - s * 4, cy - s, s * 10, s * 2);
+            targetCtx.fillRect(cx - s * 2, cy - s * 3, s * 6, s * 2);
+            targetCtx.fillRect(cx - s * 1, cy - s * 4, s * 3, s);
+        }
+
+        function drawSpikedMine(targetCtx, mx, my, r, time) {
+            const px = Math.round(mx);
+            const py = Math.round(my);
+            const blink = Math.sin(time * 10 + mx) > 0;
+
+            // 外周のトゲ（8方向ピクセルスパイク）
+            targetCtx.fillStyle = '#c0cbdc';
+            const sp = r + 7;
+            // 上下左右
+            targetCtx.fillRect(px - 3, py - sp, 6, 8);
+            targetCtx.fillRect(px - 3, py + sp - 8, 6, 8);
+            targetCtx.fillRect(px - sp, py - 3, 8, 6);
+            targetCtx.fillRect(px + sp - 8, py - 3, 8, 6);
+            // 斜め4方向
+            const d = Math.round(sp * 0.72);
+            targetCtx.fillRect(px - d - 3, py - d - 3, 6, 6);
+            targetCtx.fillRect(px + d - 3, py - d - 3, 6, 6);
+            targetCtx.fillRect(px - d - 3, py + d - 3, 6, 6);
+            targetCtx.fillRect(px + d - 3, py + d - 3, 6, 6);
+
+            // 鉄球本体
+            targetCtx.fillStyle = '#181425';
+            targetCtx.fillRect(px - r, py - r + 4, r * 2, r * 2 - 8);
+            targetCtx.fillRect(px - r + 4, py - r, r * 2 - 8, r * 2);
+
+            targetCtx.fillStyle = '#3a4466';
+            targetCtx.fillRect(px - r + 4, py - r + 4, r * 2 - 8, r * 2 - 8);
+
+            // 点滅する危険コア
+            targetCtx.fillStyle = blink ? '#e43b44' : '#fee761';
+            targetCtx.fillRect(px - 5, py - 5, 10, 10);
+            targetCtx.fillStyle = '#ffffff';
+            targetCtx.fillRect(px - 3, py - 3, 4, 4);
+        }
+
+        function drawPixelHero(targetCtx, x, y, angle, scarfList, ch, time, isFeverMode, isSwinging) {
+            const px = Math.round(x);
+            const py = Math.round(y);
+
+            // たなびくドット絵マフラー
+            if (scarfList && scarfList.length > 1) {
+                for (let i = 1; i < scarfList.length; i++) {
+                    const p = scarfList[i];
+                    const sz = Math.max(4, Math.round(11 - i * 0.6));
+                    targetCtx.fillStyle = i % 2 === 0 ? ch.scarf1 : ch.scarf2;
+                    targetCtx.fillRect(Math.round(p.x - sz * 0.5), Math.round(p.y - sz * 0.5), sz, sz);
+                }
+            }
+
+            targetCtx.save();
+            targetCtx.translate(px, py);
+            targetCtx.rotate(angle);
+
+            // フィーバー／ホールド時のピクセル枠オーラ
+            if (isFeverMode || isSwinging) {
+                const auraCol = isFeverMode ? '#fee761' : '#ffffff';
+                const pulse = Math.round(Math.sin(time * 16) * 2);
+                const r = 18 + pulse;
+                targetCtx.strokeStyle = auraCol;
+                targetCtx.lineWidth = 2;
+                targetCtx.strokeRect(-r, -r, r * 2, r * 2);
+            }
+
+            // 黒縁アウトライン (16-bit スプライト風)
+            targetCtx.fillStyle = '#100e17';
+            targetCtx.fillRect(-14, -14, 28, 28);
+
+            // キャラクター固有の頭飾り（ドット表現）
+            if (ch.headgear === 'cat') {
+                // 猫耳
+                targetCtx.fillStyle = '#100e17';
+                targetCtx.fillRect(-12, -20, 8, 6);
+                targetCtx.fillRect(4, -20, 8, 6);
+                targetCtx.fillStyle = ch.hat;
+                targetCtx.fillRect(-10, -18, 4, 4);
+                targetCtx.fillRect(6, -18, 4, 4);
+            } else if (ch.headgear === 'knight') {
+                // 騎士の羽飾り
+                targetCtx.fillStyle = '#e43b44';
+                targetCtx.fillRect(-14, -20, 12, 6);
+            } else if (ch.headgear === 'ninja') {
+                // 忍者の額当て
+                targetCtx.fillStyle = '#c0cbdc';
+                targetCtx.fillRect(-10, -10, 22, 4);
+            } else if (ch.headgear === 'astro') {
+                // 宇宙飛行士アンテナ
+                targetCtx.fillStyle = '#feae34';
+                targetCtx.fillRect(-2, -22, 4, 8);
+            }
+
+            // 帽子／ヘルメット上部
+            targetCtx.fillStyle = ch.hat;
+            targetCtx.fillRect(-12, -12, 24, 10);
+
+            // 顔部分
+            targetCtx.fillStyle = ch.skin;
+            targetCtx.fillRect(-8, -2, 20, 10);
+
+            // 目（ドット）
+            targetCtx.fillStyle = ch.eyes;
+            targetCtx.fillRect(4, 0, 4, 6);
+
+            // 体（チュニック・鎧）
+            targetCtx.fillStyle = ch.tunic;
+            targetCtx.fillRect(-10, 8, 20, 6);
+
+            targetCtx.restore();
+        }
+
+        function drawPixelRope(targetCtx, x1, y1, x2, y2, ropeMod, charge, isSuper, time) {
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const dist = Math.hypot(dx, dy);
+            const steps = Math.max(4, Math.floor(dist / 10));
+
+            let col1 = ropeMod.col1;
+            let col2 = ropeMod.col2;
+            if (isSuper || charge >= 0.62) {
+                col1 = '#fee761';
+                col2 = '#e43b44';
+            } else if (charge >= 0.32) {
+                col1 = '#feae34';
+                col2 = '#ffffff';
+            }
+
+            for (let i = 0; i <= steps; i++) {
+                const t = i / steps;
+                const px = Math.round(x1 + dx * t);
+                const py = Math.round(y1 + dy * t);
+
+                if (ropeMod.isRainbow) {
+                    const rainbowCols = ['#e43b44', '#feae34', '#fee761', '#63c74d', '#0099db', '#b55088'];
+                    targetCtx.fillStyle = rainbowCols[(i + Math.floor(time * 18)) % rainbowCols.length];
+                    targetCtx.fillRect(px - 4, py - 4, 8, 8);
+                } else if (ropeMod.style === 'chain') {
+                    targetCtx.fillStyle = '#100e17';
+                    targetCtx.fillRect(px - 5, py - 5, 10, 10);
+                    targetCtx.fillStyle = i % 2 === 0 ? col1 : col2;
+                    targetCtx.fillRect(px - 3, py - 3, 6, 6);
+                } else if (ropeMod.style === 'flame') {
+                    const jitter = Math.round(Math.sin(time * 24 + i) * 3);
+                    targetCtx.fillStyle = i % 2 === 0 ? col1 : col2;
+                    targetCtx.fillRect(px - 4 + jitter, py - 4, 8, 8);
+                } else {
+                    targetCtx.fillStyle = '#100e17';
+                    targetCtx.fillRect(px - 4, py - 4, 8, 8);
+                    targetCtx.fillStyle = i % 2 === 0 ? col1 : col2;
+                    targetCtx.fillRect(px - 2, py - 2, 4, 4);
+                }
+            }
+        }
+
+        function renderMainCanvas(timestamp) {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const totalScale = dpr * baseScale * camera.zoom;
+            const effW = viewWidth / camera.zoom;
+            const effH = GROUND_Y / camera.zoom;
+            const time = timestamp * 0.001;
+
+            const ch = getActiveChar();
+            const ropeMod = getActiveRope();
+
+            ctx.save();
+            ctx.imageSmoothingEnabled = false;
+            ctx.scale(totalScale, totalScale);
+
+            const sx = camera.shake > 0 ? Math.round((Math.random() - 0.5) * camera.shake) : 0;
+            const sy = camera.shake > 0 ? Math.round((Math.random() - 0.5) * camera.shake) : 0;
+            ctx.translate(-camera.x + sx, -camera.y + sy);
+
+            // 1. 青空 → 成層圏 → 星空の段階的16-bit背景
+            const spaceRatio = Math.min(1, Math.max(0, currentAlt / 380));
+            const skyGrad = ctx.createLinearGradient(0, camera.y, 0, camera.y + effH);
+            if (spaceRatio > 0.65) {
+                skyGrad.addColorStop(0, '#181425');
+                skyGrad.addColorStop(0.6, '#262b44');
+                skyGrad.addColorStop(1, '#3a4466');
+            } else {
+                skyGrad.addColorStop(0, '#1e579c');
+                skyGrad.addColorStop(0.55, '#2b7de9');
+                skyGrad.addColorStop(1, '#73bed3');
+            }
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(camera.x - 100, camera.y - 100, effW + 200, effH + 200);
+
+            // 2. 高高度のドット星
+            for (const st of spaceStars) {
+                const sxPos = camera.x + (((st.x - camera.x * 0.05) % 3400 + 3400) % 3400) - 200;
+                if (sxPos < camera.x - 40 || sxPos > camera.x + effW + 40) continue;
+                if (st.y < camera.y - 40 || st.y > camera.y + effH + 40) continue;
+                if (Math.sin(time * 4 + st.phase) > -0.3) {
+                    ctx.fillStyle = st.color;
+                    ctx.fillRect(Math.round(sxPos), Math.round(st.y), st.size, st.size);
+                }
+            }
+
+            // 3. 高度境界ライン表示
+            if (camera.y < 150) {
+                const zones = [
+                    { y: HAZARD_FLOOR_Y - 150 * 4, label: '--- 成層圏エリア 150m [SCORE x1.5] ---', col: '#fee761' },
+                    { y: HAZARD_FLOOR_Y - 360 * 4, label: '=== 宇宙空間エリア 360m [SCORE x2.0] ===', col: '#ffffff' }
+                ];
+                ctx.font = 'bold 14px "Courier New", monospace';
+                ctx.textAlign = 'center';
+                for (const z of zones) {
+                    if (z.y > camera.y - 80 && z.y < camera.y + effH + 80) {
+                        ctx.fillStyle = z.col;
+                        for (let dx = Math.floor(camera.x / 32) * 32; dx < camera.x + effW; dx += 32) {
+                            ctx.fillRect(dx, z.y, 16, 3);
+                        }
+                        ctx.fillText(z.label, camera.x + effW * 0.5, z.y - 10);
+                    }
+                }
+            }
+
+            // 4. ドット絵の入道雲
+            for (const cl of pixelClouds) {
+                const cx = camera.x + (((cl.x - camera.x * 0.14 - time * cl.speed) % 3400 + 3400) % 3400) - 200;
+                if (cx < camera.x - 140 || cx > camera.x + effW + 140) continue;
+                if (cl.y < camera.y - 100 || cl.y > camera.y + effH + 100) continue;
+                drawPixelCloud(ctx, Math.round(cx), Math.round(cl.y), cl.scale);
+            }
+
+            // 5. 遠景のドット絵山脈（階段状ピクセル山）
+            const loopSpan = 3200;
+            for (const m of distantMountains) {
+                const mx = camera.x + (((m.x - camera.x * 0.2) % loopSpan + loopSpan) % loopSpan) - 200;
+                if (mx > camera.x + effW + 200 || mx + m.w < camera.x - 200) continue;
+                const steps = 6;
+                for (let s = 0; s < steps; s++) {
+                    const ratio = 1 - s / steps;
+                    const sw = Math.round(m.w * ratio);
+                    const sh = Math.round(m.h / steps);
+                    const sxStep = Math.round(mx + (m.w - sw) * 0.5);
+                    const syStep = Math.round(GROUND_Y - (s + 1) * sh);
+                    ctx.fillStyle = s >= 4 ? '#ffffff' : '#3a4466';
+                    ctx.fillRect(sxStep, syStep, sw, sh + 1);
+                }
+            }
+
+            // 6. 中景の古代レンガ遺跡タワー
+            for (const t of ruinTowers) {
+                const tx = camera.x + (((t.x - camera.x * 0.36) % loopSpan + loopSpan) % loopSpan) - 200;
+                if (tx > camera.x + effW + 150 || tx + t.w < camera.x - 150) continue;
+                const ty = Math.round(GROUND_Y - t.h);
+                ctx.fillStyle = '#5a6988';
+                ctx.fillRect(Math.round(tx), ty, t.w, t.h);
+                // レンガ目地＆城壁の凹凸
+                ctx.fillStyle = '#3a4466';
+                ctx.fillRect(Math.round(tx) + 6, ty + 12, t.w - 12, t.h - 12);
+                for (let bx = 0; bx < t.w; bx += 24) {
+                    ctx.fillStyle = '#8b9bb4';
+                    ctx.fillRect(Math.round(tx + bx), ty - 10, 14, 10);
+                }
+            }
+
+            // 7. 画面下部の危険なトゲ溶岩ゾーン (GAME OVER境界)
+            const lavaTop = HAZARD_FLOOR_Y;
+            ctx.fillStyle = '#a22633';
+            ctx.fillRect(camera.x - 100, lavaTop + 14, effW + 200, 120);
+            ctx.fillStyle = '#e43b44';
+            ctx.fillRect(camera.x - 100, lavaTop + 6, effW + 200, 14);
+            ctx.fillStyle = '#fee761';
+            ctx.fillRect(camera.x - 100, lavaTop + 2, effW + 200, 4);
+
+            // ピクセルのトゲ歯列
+            const spikeStart = Math.floor((camera.x - 100) / 24) * 24;
+            for (let sxPos = spikeStart; sxPos < camera.x + effW + 100; sxPos += 24) {
+                ctx.fillStyle = '#100e17';
+                ctx.fillRect(sxPos + 4, lavaTop - 12, 16, 14);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(sxPos + 6, lavaTop - 10, 12, 10);
+                ctx.fillStyle = '#e43b44';
+                ctx.fillRect(sxPos + 8, lavaTop - 6, 8, 6);
+            }
+
+            // 8. フックロックオン照準
+            const targetAnchor = (screenState === 'PLAYING' && !player.isSwinging) ? findBestAnchor() : null;
+            if (targetAnchor) {
+                const lockCol = targetAnchor.type === 'super' ? '#fee761' : '#ffffff';
+                ctx.fillStyle = lockCol;
+                const steps = 12;
+                for (let i = 1; i < steps; i++) {
+                    const t = i / steps;
+                    const lx = Math.round(player.x + (targetAnchor.x - player.x) * t);
+                    const ly = Math.round(player.y + (targetAnchor.y - player.y) * t);
+                    ctx.fillRect(lx - 2, ly - 2, 4, 4);
+                }
+                const box = 22 + Math.round(Math.sin(time * 10) * 2);
+                ctx.strokeStyle = lockCol;
+                ctx.lineWidth = 3;
+                ctx.strokeRect(Math.round(targetAnchor.x - box), Math.round(targetAnchor.y - box), box * 2, box * 2);
+            }
+
+            // 9. ブーストリング（ピクセルゲート）
+            for (const ring of boostRings) {
+                if (ring.x < camera.x - 120 || ring.x > camera.x + effW + 120) continue;
+                const rx = Math.round(ring.x);
+                const ry = Math.round(ring.y);
+                ctx.save();
+                ctx.globalAlpha = ring.triggered ? 0.25 : 1.0;
+                ctx.strokeStyle = '#100e17';
+                ctx.lineWidth = 8;
+                ctx.strokeRect(rx - 14, ry - ring.radius, 28, ring.radius * 2);
+                ctx.strokeStyle = '#2ce8f5';
+                ctx.lineWidth = 4;
+                ctx.strokeRect(rx - 14, ry - ring.radius, 28, ring.radius * 2);
+                ctx.restore();
+            }
+
+            // 10. 回転するドット絵コイン & ブルージェム
+            for (const item of collectibles) {
+                if (item.collected || item.x < camera.x - 60 || item.x > camera.x + effW + 60) continue;
+                const ix = Math.round(item.x);
+                const iy = Math.round(item.y + Math.sin(time * 5 + item.phase) * 4);
+                const spinW = Math.max(4, Math.round(Math.abs(Math.cos(time * 5 + item.phase)) * 16));
+
+                ctx.fillStyle = '#100e17';
+                ctx.fillRect(ix - spinW * 0.5 - 2, iy - 11, spinW + 4, 22);
+
+                if (item.isGem) {
+                    ctx.fillStyle = '#0099db';
+                    ctx.fillRect(ix - spinW * 0.5, iy - 9, spinW, 18);
+                    ctx.fillStyle = '#2ce8f5';
+                    ctx.fillRect(ix - spinW * 0.25, iy - 6, Math.max(2, spinW * 0.5), 10);
+                } else {
+                    ctx.fillStyle = '#feae34';
+                    ctx.fillRect(ix - spinW * 0.5, iy - 9, spinW, 18);
+                    ctx.fillStyle = '#fee761';
+                    ctx.fillRect(ix - spinW * 0.25, iy - 7, Math.max(2, spinW * 0.5), 14);
+                }
+            }
+
+            // 11. 空中のトゲ機雷（SPIKED MINE）
+            for (const m of mines) {
+                if (m.x < camera.x - 80 || m.x > camera.x + effW + 80) continue;
+                drawSpikedMine(ctx, m.x, m.y, m.radius, time);
+            }
+
+            // 12. 気球＆プロペラアンカー
+            for (const a of anchors) {
+                if (a.x < camera.x - 100 || a.x > camera.x + effW + 100) continue;
+                const ax = Math.round(a.x);
+                const ay = Math.round(a.y);
+                const isSuper = a.type === 'super';
+                const propW = Math.round(Math.abs(Math.cos(time * 22 + a.anim)) * 26) + 6;
+
+                // 上部プロペラ
+                ctx.fillStyle = '#100e17';
+                ctx.fillRect(ax - propW * 0.5 - 2, ay - a.radius - 10, propW + 4, 6);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(ax - propW * 0.5, ay - a.radius - 8, propW, 3);
+
+                // アンカー本体（ピクセル気球ギア）
+                const r = a.radius;
+                ctx.fillStyle = '#100e17';
+                ctx.fillRect(ax - r - 2, ay - r - 2, (r + 2) * 2, (r + 2) * 2);
+                ctx.fillStyle = isSuper ? '#fee761' : '#e43b44';
+                ctx.fillRect(ax - r, ay - r, r * 2, r * 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(ax - r + 4, ay - r + 4, 6, 6);
+
+                // フックリング
+                ctx.fillStyle = '#c0cbdc';
+                ctx.fillRect(ax - 4, ay + r, 8, 6);
+            }
+
+            // 13. ドット絵ロープ描画
+            if (player.isSwinging && player.anchor) {
+                drawPixelRope(
+                    ctx,
+                    player.x,
+                    player.y,
+                    player.anchor.x,
+                    player.anchor.y,
+                    ropeMod,
+                    player.charge,
+                    player.anchor.type === 'super',
+                    time
+                );
+            }
+
+            // 14. スピードトレイル（ピクセル残像）
+            if (player.trail.length > 1) {
+                for (let i = 1; i < player.trail.length; i += 2) {
+                    const t = player.trail[i];
+                    const sz = Math.max(4, Math.round((i / player.trail.length) * 12));
+                    ctx.fillStyle = t.isFever ? '#fee761' : ropeMod.col1;
+                    ctx.globalAlpha = 0.45;
+                    ctx.fillRect(Math.round(t.x - sz * 0.5), Math.round(t.y - sz * 0.5), sz, sz);
+                }
+                ctx.globalAlpha = 1.0;
+            }
+
+            // 15. ドット絵ヒーロー描画
+            if (screenState !== 'GAMEOVER') {
+                let visAngle = player.angle * 0.4;
+                if (player.isSwinging && player.anchor) {
+                    visAngle = Math.atan2(player.anchor.y - player.y, player.anchor.x - player.x) + Math.PI * 0.35;
+                }
+                drawPixelHero(ctx, player.x, player.y, visAngle, player.scarf, ch, time, isFever, player.isSwinging);
+            }
+
+            // 16. ピクセル衝撃波・パーティクル・ダメージ／スコア表示
+            for (const sw of shockwaves) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, sw.life);
+                ctx.strokeStyle = sw.color;
+                ctx.lineWidth = 3;
+                const r = Math.round(sw.radius);
+                ctx.strokeRect(Math.round(sw.x - r), Math.round(sw.y - r), r * 2, r * 2);
+                ctx.restore();
+            }
+
+            for (const p of particles) {
+                ctx.fillStyle = '#100e17';
+                ctx.fillRect(Math.round(p.x - 1), Math.round(p.y - 1), p.size + 2, p.size + 2);
+                ctx.fillStyle = p.color;
+                ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+            }
+
+            for (const c of callouts) {
+                ctx.font = `bold ${c.size}px "Courier New", monospace`;
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#100e17';
+                ctx.fillText(c.text, Math.round(c.x) + 2, Math.round(c.y) + 2);
+                ctx.fillStyle = c.color;
+                ctx.fillText(c.text, Math.round(c.x), Math.round(c.y));
+            }
+
+            if (player.flashAlpha > 0) {
+                ctx.fillStyle = player.flashColor;
+                ctx.globalAlpha = player.flashAlpha;
+                ctx.fillRect(camera.x - 100, camera.y - 100, effW + 200, effH + 200);
+                ctx.globalAlpha = 1.0;
+            }
+
+            ctx.restore();
+        }
+
+        // SKIN LAB リアルタイムドット絵プレビュー
+        let previewScarf = [];
+        function renderSkinLabPreview(timestamp) {
+            if (screenState !== 'SKIN_LAB') return;
+            const w = previewCanvas.width;
+            const h = previewCanvas.height;
+            if (w === 0 || h === 0) return;
+
+            const time = timestamp * 0.001;
+            const ch = getActiveChar();
+            const ropeMod = getActiveRope();
+
+            pCtx.imageSmoothingEnabled = false;
+            pCtx.fillStyle = '#2b7de9';
+            pCtx.fillRect(0, 0, w, h);
+
+            // 背景のドット雲
+            drawPixelCloud(pCtx, Math.round(w * 0.25), Math.round(h * 0.35), 4);
+            drawPixelCloud(pCtx, Math.round(w * 0.8), Math.round(h * 0.65), 4);
+
+            const anchorX = w * 0.68;
+            const anchorY = h * 0.2;
+            const swingAng = Math.sin(time * 3.2) * 0.45 + 0.15;
+            const ropeLen = h * 0.46;
+            const rx = anchorX - Math.sin(swingAng) * ropeLen;
+            const ry = anchorY + Math.cos(swingAng) * ropeLen;
+
+            if (previewScarf.length === 0) {
+                for (let i = 0; i < 8; i++) previewScarf.push({ x: rx - i * 8, y: ry });
+            }
+            previewScarf[0].x = rx - 6;
+            previewScarf[0].y = ry;
+            for (let i = 1; i < previewScarf.length; i++) {
+                const prev = previewScarf[i - 1];
+                const curr = previewScarf[i];
+                curr.x -= 4;
+                curr.y += Math.sin(time * 12 + i) * 1.3;
+                const dx = curr.x - prev.x;
+                const dy = curr.y - prev.y;
+                const d = Math.hypot(dx, dy) || 1;
+                if (d > 8) {
+                    curr.x = prev.x + (dx / d) * 8;
+                    curr.y = prev.y + (dy / d) * 8;
+                }
+            }
+
+            drawPixelRope(pCtx, rx, ry, anchorX, anchorY, ropeMod, 0.2, false, time);
+
+            // アンカー描画
+            pCtx.fillStyle = '#100e17';
+            pCtx.fillRect(Math.round(anchorX - 12), Math.round(anchorY - 12), 24, 24);
+            pCtx.fillStyle = '#e43b44';
+            pCtx.fillRect(Math.round(anchorX - 10), Math.round(anchorY - 10), 20, 20);
+
+            drawPixelHero(pCtx, rx, ry, -swingAng * 0.55, previewScarf, ch, time, false, true);
+        }
+
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+            lastTime = timestamp;
+
+            updateWorld(dt);
+            renderMainCanvas(timestamp);
+            renderSkinLabPreview(timestamp);
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ==========================================
+        // 9. Pointer Events & キーボード入力制御
+        // ==========================================
+        function syncHoldState() {
+            const nextHold = activePointers.size > 0 || activeKeys.size > 0;
+            if (nextHold === isHolding) return;
+            isHolding = nextHold;
+            if (screenState === 'PLAYING') {
+                if (isHolding) attachHook();
+                else releaseHook();
+                updateBorderStyle();
+            }
+        }
+
+        window.addEventListener('contextmenu', e => e.preventDefault());
+
+        canvas.addEventListener('pointerdown', e => {
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            e.preventDefault();
+            if (screenState !== 'PLAYING') return;
+            audio.unlock();
+            try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+            activePointers.add(e.pointerId);
+            syncHoldState();
+        });
+
+        function handlePointerUp(e) {
+            if (activePointers.has(e.pointerId)) {
+                activePointers.delete(e.pointerId);
+                try {
+                    if (canvas.hasPointerCapture(e.pointerId)) {
+                        canvas.releasePointerCapture(e.pointerId);
+                    }
+                } catch (err) {}
+                syncHoldState();
+            }
+        }
+
+        canvas.addEventListener('pointerup', handlePointerUp);
+        canvas.addEventListener('pointercancel', handlePointerUp);
+        window.addEventListener('pointerup', handlePointerUp);
+        window.addEventListener('pointercancel', handlePointerUp);
+
+        window.addEventListener('blur', () => {
+            activePointers.clear();
+            activeKeys.clear();
+            isHolding = false;
+            if (screenState === 'PLAYING' && player.isSwinging) releaseHook();
+            updateBorderStyle();
+        });
+
+        const CONTROL_KEYS = new Set(['Space', 'ArrowUp', 'KeyW']);
+        window.addEventListener('keydown', e => {
+            if (e.code === 'Escape' || e.code === 'KeyP') {
+                if (screenState === 'PLAYING') {
+                    e.preventDefault();
+                    pauseGame();
+                } else if (screenState === 'PAUSED') {
+                    e.preventDefault();
+                    resumeGame();
+                }
+                return;
+            }
+
+            if (!CONTROL_KEYS.has(e.code) && e.code !== 'Enter') return;
+
+            if (e.code === 'Space' || e.code === 'Enter') {
+                if (screenState === 'HOME' && !e.repeat) {
+                    e.preventDefault();
+                    startGame();
+                    return;
+                }
+                if (screenState === 'GAMEOVER' && !e.repeat && (performance.now() - gameOverTimestamp > 350)) {
+                    e.preventDefault();
+                    startGame();
+                    return;
+                }
+            }
+
+            if (CONTROL_KEYS.has(e.code)) {
+                e.preventDefault();
+                if (screenState === 'PLAYING' && !e.repeat) {
+                    audio.unlock();
+                    activeKeys.add(e.code);
+                    syncHoldState();
+                }
+            }
+        });
+
+        window.addEventListener('keyup', e => {
+            if (!CONTROL_KEYS.has(e.code)) return;
+            e.preventDefault();
+            if (activeKeys.has(e.code)) {
+                activeKeys.delete(e.code);
+                syncHoldState();
+            }
+        });
+
+        // メニュー・音量ボタンのクリックがフック発射へ誤爆しないよう遮断
+        [pauseMenuBtn, document.getElementById('sfxToggleBtn')].forEach(btn => {
+            btn.addEventListener('pointerdown', e => e.stopPropagation());
+        });
+
+        document.getElementById('startBtn').addEventListener('click', startGame);
+        document.getElementById('retryBtn').addEventListener('click', startGame);
+
+        pauseMenuBtn.addEventListener('click', e => {
+            e.stopPropagation();
+            pauseGame();
+        });
+        document.getElementById('resumeBtn').addEventListener('click', resumeGame);
+        document.getElementById('pauseRestartBtn').addEventListener('click', startGame);
+        document.getElementById('pauseLabBtn').addEventListener('click', () => {
+            returnToPauseFromLab = true;
+            switchScreen('SKIN_LAB');
+        });
+        document.getElementById('pauseHomeBtn').addEventListener('click', () => switchScreen('HOME'));
+
+        document.getElementById('openLabBtn').addEventListener('click', () => {
+            returnToPauseFromLab = false;
+            switchScreen('SKIN_LAB');
+        });
+        document.getElementById('closeLabBtn').addEventListener('click', () => {
+            if (returnToPauseFromLab) {
+                returnToPauseFromLab = false;
+                switchScreen('PAUSED');
+            } else {
+                switchScreen('HOME');
+            }
+        });
+
+        document.getElementById('openRecordsBtn').addEventListener('click', () => switchScreen('RECORDS'));
+        document.getElementById('closeRecordsBtn').addEventListener('click', () => switchScreen('HOME'));
+        document.getElementById('goLabBtn').addEventListener('click', () => {
+            returnToPauseFromLab = false;
+            switchScreen('SKIN_LAB');
+        });
+        document.getElementById('goHomeBtn').addEventListener('click', () => switchScreen('HOME'));
+
+        const sfxToggleBtn = document.getElementById('sfxToggleBtn');
+        sfxToggleBtn.addEventListener('click', e => {
+            e.stopPropagation();
+            audio.unlock();
+            const isMuted = audio.toggleMute();
+            sfxToggleBtn.textContent = isMuted ? 'BGM/SE:OFF' : 'BGM/SE:ON';
+            sfxToggleBtn.style.color = isMuted ? '#c0cbdc' : '#ffffff';
+        });
+
+        // ==========================================
+        // 10. 起動シーケンス
+        // ==========================================
+        handleResize();
+        buildPixelWorld();
+        resetEntities();
+        syncLabels();
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
